@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07130f">
+<title>The Last Elevator - 판별기 2차 테스트</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#07130f;color:#ecfff4}
+*{box-sizing:border-box}body{margin:0;padding:15px;background:radial-gradient(ellipse at top,#173c2a,#07130f 65%);min-height:100vh}
+main{max-width:760px;margin:auto}.panel{background:#10251b;border:1px solid #28553c;border-radius:17px;padding:17px;margin:0 0 13px}
+h1{font-size:25px;margin:0 0 7px}h2{font-size:18px;margin:0 0 12px}.muted{color:#a9c9b4;line-height:1.55}
+button,.upload{display:block;width:100%;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:750;background:#8cf0ad;color:#092014;margin-top:10px;text-align:center}
+button.secondary{background:#294837;color:#eafff0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+label.check{display:flex;gap:9px;padding:11px;background:#193527;border-radius:11px;align-items:flex-start;line-height:1.4}
+input[type=checkbox]{width:19px;height:19px;accent-color:#6df49a;flex-shrink:0}
+input[type=file]{display:none}canvas{width:100%;max-height:460px;object-fit:contain;background:#030906;border-radius:12px;margin-top:12px}
+#status{font-size:24px;font-weight:850;margin:9px 0} .green{color:#7df5a3}.warn{color:#ffd479}
+.small{font-size:13px;color:#a9c9b4;line-height:1.6}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<header class="panel"><h1>🛗 The Last Elevator · 판별기 2차</h1>
+<div class="muted">이미지를 불러와 초록색 윤곽선 효과를 확인하고, 관찰한 특징으로 귀신 후보와 승객 그룹을 표시하는 테스트 도구야.</div></header>
+
+<section class="panel"><h2>1. 게임 화면 이미지</h2>
+<label class="upload" for="file">이미지 선택하기</label><input id="file" type="file" accept="image/*">
+<canvas id="view" width="640" height="360"></canvas>
+<button id="outline" class="secondary" type="button">초록색 윤곽선 표시 / 끄기</button>
+<div class="small">윤곽선은 이미지의 밝기 경계를 계산해 그리는 시각 효과야. 캐릭터나 손을 AI로 식별하는 기능은 아니므로, 실제 손 여부는 아래에서 직접 체크해 줘.</div></section>
+
+<section class="panel"><h2>2. 첫 번째 승객 판별</h2>
+<div class="grid">
+<label class="check"><input type="checkbox" id="fast">매우 빠른 발소리</label>
+<label class="check"><input type="checkbox" id="laugh">이상한 웃음·큰 소리</label>
+<label class="check"><input type="checkbox" id="scream">비명·괴성</label>
+<label class="check"><input type="checkbox" id="hand">이상한 손 또는 손등</label>
+<label class="check"><input type="checkbox" id="face">얼굴이 비정상적임</label>
+<label class="check"><input type="checkbox" id="neck">목·몸의 형태가 부자연스러움</label>
+<label class="check"><input type="checkbox" id="height">키나 비율이 비정상적임</label>
+<label class="check"><input type="checkbox" id="normal">얼굴·움직임·체형이 자연스러움</label>
+</div>
+<button id="judge" type="button">첫 번째 승객 판별</button>
+<div id="firstResult" aria-live="polite" class="muted">아직 판별하지 않았어.</div></section>
+
+<section class="panel"><h2>3. 뒤따르는 승객 그룹</h2>
+<label class="check"><input type="checkbox" id="following">첫 번째 승객 뒤에 다른 승객들이 줄지어 있음</label>
+<div id="groupResult" class="muted">첫 번째 승객 판별 후 그룹 결과가 표시돼.</div>
+<button id="reset" class="secondary" type="button">전체 초기화</button></section>
+
+<section class="panel"><h2>판정 원칙</h2>
+<div class="small">귀신 특징이 여러 개 확인되면 '귀신 후보'로 표시하고 문 닫기를 권장해. 첫 승객이 귀신 후보이고 뒤 승객 그룹이 체크되어 있으면, 네가 정한 게임 규칙에 따라 뒤 승객도 '그룹 의심'으로 표시해. 이는 실제 확인이 아니라 게임용 추정이야. 애매하면 미확인으로 남겨.</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('view'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+let source=null,showOutline=true,firstGhost=false,hasJudged=false;
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(!source){ctx.fillStyle='#9bc7a8';ctx.font='18px system-ui';ctx.textAlign='center';ctx.fillText('게임 화면 이미지를 선택해 줘',320,180);return}
+ const scale=Math.min(640/source.width,360/source.height),w=source.width*scale,h=source.height*scale,x=(640-w)/2,y=(360-h)/2;
+ ctx.drawImage(source,x,y,w,h);
+ if(!showOutline)return;
+ const img=ctx.getImageData(0,0,640,360),d=img.data,gray=new Uint8Array(640*360);
+ for(let i=0;i<gray.length;i++){const p=i*4;gray[i]=.299*d[p]+.587*d[p+1]+.114*d[p+2]}
+ ctx.strokeStyle='#35ff78';ctx.lineWidth=1.4;
+ for(let yy=1;yy<359;yy+=2){for(let xx=1;xx<639;xx+=2){
+ const i=yy*640+xx,gx=-gray[i-641]+gray[i-639]-2*gray[i-1]+2*gray[i+1]-gray[i+641]+gray[i+639],gy=-gray[i-641]-2*gray[i-640]-gray[i-639]+gray[i+641]+2*gray[i+640]+gray[i+639];
+ if(Math.hypot(gx,gy)>115){ctx.fillStyle='#35ff78';ctx.fillRect(xx,yy,1.6,1.6)}
+ }}
+}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{source=im;draw()};im.src=URL.createObjectURL(f)});
+$('outline').addEventListener('click',()=>{showOutline=!showOutline;draw();$('outline').textContent=showOutline?'초록색 윤곽선 끄기':'초록색 윤곽선 표시'});
+$('judge').addEventListener('click',()=>{
+ const ghost=['fast','laugh','scream','hand','face','neck','height'].filter(id=>$(id).checked).length;
+ const human=$('normal').checked?2:0;
+ hasJudged=true;firstGhost=ghost>=2&&ghost>human;
+ if(firstGhost){$('firstResult').innerHTML='<div id="status" class="green">👻 귀신 후보</div><b class="warn">문 닫기 권장</b><p>귀신 의심 특징 '+ghost+'개가 선택됐어. 게임 화면에서 문 닫기 버튼을 직접 확인해 줘.</p>'}
+ else if(human>ghost){$('firstResult').innerHTML='<div id="status">🧍 인간 후보</div><p>자연스러운 특징이 더 많아.</p>'}
+ else{$('firstResult').innerHTML='<div id="status">⚪ 미확인</div><p>단서가 부족하거나 서로 충돌해. 조금 더 관찰해 줘.</p>'}
+ updateGroup();
+});
+function updateGroup(){
+ if(!hasJudged){$('groupResult').textContent='먼저 첫 번째 승객을 판별해 줘.';return}
+ if(firstGhost&&$('following').checked){$('groupResult').innerHTML='<b class="warn">👻 뒤 승객 그룹도 의심 · 문 닫기 권장</b><p>첫 번째 승객이 귀신 후보라서 그룹 전체를 의심으로 표시했어. 각 승객이 실제 귀신인지 개별 확인된 것은 아니야.</p>'}
+ else if(firstGhost){$('groupResult').textContent='첫 번째 승객은 귀신 후보야. 뒤따르는 승객 그룹 여부를 체크하면 그룹 의심 표시를 할 수 있어.'}
+ else{$('groupResult').textContent='첫 번째 승객이 귀신 후보로 판정되지 않아 그룹 의심 규칙은 적용하지 않았어.'}
+}
+$('following').addEventListener('change',updateGroup);
+$('reset').addEventListener('click',()=>{document.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);firstGhost=false;hasJudged=false;$('firstResult').textContent='아직 판별하지 않았어.';$('groupResult').textContent='첫 번째 승객 판별 후 그룹 결과가 표시돼.'});
+draw();
+</script></body></html>
